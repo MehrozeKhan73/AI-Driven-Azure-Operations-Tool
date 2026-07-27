@@ -1,0 +1,205 @@
+import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import ChatView from "./components/ChatView";
+import { useAuth } from "./components/AuthContext";
+import LoginPage, { ForcePasswordChange } from "./components/LoginPage";
+import { HelpMenu } from "./components/HelpMenu";
+import { CommandPalette } from "./components/CommandPalette";
+import { WelcomeModal } from "./components/WelcomeModal";
+import { APP_VERSION, APP_VERSION_DISPLAY } from "./version";
+import { api } from "./api";
+
+// Friendly labels for the active AI provider shown in the top bar.
+const PROVIDER_LABELS: Record<string, string> = {
+  openai: "OpenAI",
+  openai_eu: "OpenAI (EU)",
+  azure_openai: "Azure OpenAI",
+  azure_foundry: "Azure Foundry",
+  github: "GitHub Models",
+  github_copilot: "GitHub Copilot",
+  chatgpt: "ChatGPT OAuth",
+  claude: "Claude API",
+  claude_oauth: "Claude OAuth",
+  gemini: "Google Gemini",
+  grok: "Grok (xAI)",
+  mistral: "Mistral",
+  openrouter: "OpenRouter",
+  ollama: "Ollama (local)",
+  lmstudio: "LM Studio (local)",
+};
+
+export default function App() {
+  const { user, loading, logout } = useAuth();
+  const activeLlmQ = useQuery({
+    queryKey: ["activeLlm"],
+    queryFn: api.activeLlm,
+    enabled: !!user,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-slate-500">
+        Loading…
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage />;
+  }
+
+  if (user.must_change_password) {
+    return <ForcePasswordChange />;
+  }
+
+  const aiProvider = activeLlmQ.data?.provider ?? "";
+  const aiModel = activeLlmQ.data?.model ?? "";
+  const aiProviderLabel = PROVIDER_LABELS[aiProvider] ?? aiProvider;
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex items-center justify-between border-b bg-brand-dark px-4 py-3 text-white">
+        <div className="flex items-center gap-2">
+          <span className="text-lg">🤖</span>
+          <Link to="/dashboard" className="font-semibold">
+            Azure Support Agent
+          </Link>
+        </div>
+        <div className="flex items-center gap-3 text-sm">
+          <button
+            onClick={() => {
+              // Synthesize the palette hotkey so the button mirrors Ctrl/⌘+K.
+              window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+            }}
+            title="Search (Ctrl/⌘ + K)"
+            className="hidden items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs text-white/80 hover:bg-white/20 sm:flex"
+          >
+            <span>⌕ Search</span>
+            <kbd className="rounded bg-white/20 px-1 text-[10px]">⌘K</kbd>
+          </button>
+          <HelpMenu />
+          {aiProvider ? (
+            user.role === "admin" ? (
+              <Link
+                to="/admin/providers"
+                title="Change AI provider"
+                className="hidden items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs text-white/80 hover:bg-white/20 md:flex"
+              >
+                <span>🧠</span>
+                <span className="font-medium text-white/90">{aiProviderLabel}</span>
+                {aiModel && <span className="text-white/50">· {aiModel}</span>}
+                <span className="text-white/60">⚙︎</span>
+              </Link>
+            ) : (
+              <span
+                title="Active AI model"
+                className="hidden items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs text-white/80 md:flex"
+              >
+                <span>🧠</span>
+                <span className="font-medium text-white/90">{aiProviderLabel}</span>
+                {aiModel && <span className="text-white/50">· {aiModel}</span>}
+              </span>
+            )
+          ) : null}
+          <span
+            className="rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-white/70"
+            title={`Azure Support Agent ${APP_VERSION}`}
+          >
+            {APP_VERSION_DISPLAY}
+          </span>
+          <Link to="/dashboard" className="rounded px-2 py-1 hover:bg-white/10">
+            Dashboard
+          </Link>
+          {user.role === "admin" && (
+            <Link to="/admin" className="rounded px-2 py-1 hover:bg-white/10">
+              Settings
+            </Link>
+          )}
+          <span className="rounded bg-white/10 px-2 py-1">
+            {`${user.email} (${user.role})`}
+          </span>
+          <button
+            onClick={() => void logout()}
+            className="rounded px-2 py-1 hover:bg-white/10"
+            title="Sign out"
+          >
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <CommandPalette />
+      <WelcomeModal />
+
+      <div className="min-h-0 flex-1">
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<ChatView />} />
+          <Route path="/chat" element={<ChatView />} />
+          <Route path="/c/:chatId" element={<ChatView />} />
+          <Route path="/automations" element={<ChatView />} />
+          <Route path="/automations/:section" element={<ChatView />} />
+          <Route path="/workloads" element={<ChatView />} />
+          <Route path="/workloads/overlaps" element={<ChatView />} />
+          <Route path="/workloads/groups" element={<ChatView />} />
+          <Route path="/workloads/groups/:id" element={<ChatView />} />
+          <Route path="/workloads/:id" element={<ChatView />} />
+          <Route path="/mission-control" element={<ChatView />} />
+          <Route path="/mission-control/:id" element={<ChatView />} />
+          <Route path="/inventory" element={<ChatView />} />
+          <Route path="/inventory/:tab" element={<ChatView />} />
+          <Route path="/ownership" element={<ChatView />} />
+          <Route path="/ownership/:tab" element={<ChatView />} />
+          <Route path="/graph" element={<ChatView />} />
+          <Route path="/graph/:focusId" element={<ChatView />} />
+          <Route path="/tagintel" element={<ChatView />} />
+          <Route path="/tagintel/:tab" element={<ChatView />} />
+          <Route path="/change-explorer" element={<ChatView />} />
+          <Route path="/change-explorer/:tab" element={<ChatView />} />
+          <Route path="/insights" element={<ChatView />} />
+          <Route path="/insights/:section" element={<ChatView />} />
+          <Route path="/rbac" element={<ChatView />} />
+          <Route path="/rbac/:tab" element={<ChatView />} />
+          <Route path="/assessments" element={<ChatView />} />
+          <Route path="/assessments/:id" element={<ChatView />} />
+          <Route path="/architectures" element={<ChatView />} />
+          <Route path="/architectures/memory" element={<ChatView />} />
+          <Route path="/architectures/:id" element={<ChatView />} />
+          <Route path="/architectures/:id/memory" element={<ChatView />} />
+          <Route path="/knowme" element={<ChatView />} />
+          <Route path="/knowme/:id" element={<ChatView />} />
+          <Route path="/fmea" element={<ChatView />} />
+          <Route path="/fmea/:id" element={<ChatView />} />
+          <Route path="/policy" element={<ChatView />} />
+          <Route path="/policy/:tab" element={<ChatView />} />
+          <Route path="/identity" element={<ChatView />} />
+          <Route path="/identity/:tab" element={<ChatView />} />
+          <Route path="/coverage" element={<ChatView />} />
+          <Route path="/alerts-manager" element={<ChatView />} />
+          <Route path="/alerts-manager/simulator" element={<Navigate to="/alerts-manager/visualize" replace />} />
+          <Route path="/alerts-manager/:tab" element={<ChatView />} />
+          <Route path="/alert-analysis" element={<Navigate to="/alerts-manager" replace />} />
+          <Route path="/telemetry" element={<ChatView />} />
+          <Route path="/backupdr" element={<ChatView />} />
+          <Route path="/capability" element={<ChatView />} />
+          <Route path="/evidence" element={<ChatView />} />
+          <Route path="/cases" element={<ChatView />} />
+          <Route path="/cases/:id" element={<ChatView />} />
+          <Route path="/radar" element={<ChatView />} />
+          <Route path="/reservations" element={<ChatView />} />
+          <Route path="/quota" element={<ChatView />} />
+          <Route path="/telemetry-intel" element={<ChatView />} />
+          <Route path="/performance" element={<ChatView />} />
+          <Route path="/notifications" element={<ChatView />} />
+          <Route path="/monitor" element={<ChatView />} />
+          <Route path="/stats" element={<ChatView />} />
+          <Route path="/proactive" element={<ChatView />} />
+          <Route path="/admin" element={<ChatView />} />
+          <Route path="/admin/:section" element={<ChatView />} />
+        </Routes>
+      </div>
+    </div>
+  );
+}
